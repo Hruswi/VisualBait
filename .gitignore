@@ -1,0 +1,64 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Virtual environment
+.venv/
+**/.venv/
+
+# Local credentials, private keys, logs and session state
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials.json
+secrets/
+.copilot/
+session-state/
+*.log
+*.tmp
+
+# Original and processed datasets/splits are never committed.
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+
+# Model artifacts are withheld pending rights and redistribution review.
+models/*
+!models/.gitkeep
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# Design-check working files (screenshots, reports)
+.taste-skill/
+
+# Local audit reports contain absolute user/session paths.
+/MESSAGE_AGENT_FINALIZATION_AUDIT.md
+/STAGE7_FALSE_POSITIVE_INVESTIGATION.md
+
+# Detailed example-level validation notes and unsent permission/contact drafts.
+/EVIDENCE_VALIDATION_REPORT.md
+/FUNCTIONAL_TEST_RESULTS.md
+/ROBUSTNESS_REPORT.md
+/STAGE7_6_EMAIL_EVALUATION_AND_WARNING_REVIEW.md
+/STAGE8B*.md
+
+# Generated evaluation outputs; retain reviewed Markdown summaries only.
+/reports/*.json
+/reports/*.png
+/reports/stage4e_20261129/*.json
+/reports/stage4e_20261129/*.png
+/reports/stage7_protection_manifest.json
+
+# Web interface: installed packages and build output (recreate with npm install / npm run build)
+web/node_modules/
+web/dist/
