@@ -17,7 +17,10 @@
 
 The agent is isolated under `experimental_integration/message_analysis_agent`.
 
-It is not imported by `api.py`, `src/analysis.py`, or the frontend. It does not replace or modify the production `PhishingDetector`.
+The local FastAPI application exposes the agent through the separate
+`/api/message-agent/meta` and `/api/message-agent/analyse` routes, and the browser interface uses
+those routes. The production `/api/analyse` route and `src/analysis.py` continue to use the
+production `PhishingDetector`; the agent does not replace or modify that classifier.
 
 ## Classification
 

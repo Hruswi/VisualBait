@@ -62,3 +62,8 @@ Thumbs.db
 # Web interface: installed packages and build output (recreate with npm install / npm run build)
 web/node_modules/
 web/dist/
+
+# Python virtual environments
+venv/
+.venv/
+.venv312/

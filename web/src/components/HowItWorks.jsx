@@ -1,19 +1,16 @@
 import { useState } from "react";
 
-import { TestResults } from "./ResultPanel.jsx";
-
 const STEPS = [
-  ["Text preprocessing", "The message is lower-cased, HTML and extra spaces are removed, and useful clues such as links, numbers and currency symbols are kept. Exactly the same steps are used when training the model and when analysing your message."],
-  ["TF-IDF (turning text into numbers)", "TF-IDF gives every word and two-word phrase a weight. A phrase scores highly when it appears in this message but is uncommon across all messages, so words like \"verify your\" or \"claim\" stand out more than \"the\" or \"and\"."],
-  ["Logistic Regression (the classifier)", "The model learned a weight for each word or phrase from thousands of labelled phishing and legitimate messages. It adds up the weights for your message and turns the total into a score between 0 and 1. Scores at or above the threshold are labelled potential phishing. The score is the model's estimate, not a guaranteed probability."],
-  ["Suspicious phrase detection", "A separate, editable list of phrases (such as \"verify your account\" or \"click here\") is searched for and highlighted. These are hints for you, not the main decision."],
-  ["URL analysis", "Links are checked only by their structure: IP addresses instead of names, URL shorteners, very long links, a hidden \"@\", many subdomains, look-alike characters and official-sounding words. Links are never visited."],
-  ["Risk level", "The model score sets the starting level. A URL warning or two or more suspicious phrases can raise it by one level, but the extra checks never lower the risk and cannot turn a model \"legitimate\" result into High risk."],
+  ["Local message processing", "The email or SMS is handled by this local FastAPI application. Message text is not sent to an external analysis service."],
+  ["Text preprocessing", "HTML script and style content is masked, then the agent applies its existing text-cleaning pipeline to the visible message and optional email subject."],
+  ["Linear SVM classification", "The isolated, calibrated Linear SVM returns a score from 0 to 1. A score at or above the frozen threshold is classified as phishing. The score is not a guaranteed probability."],
+  ["Separate evidence", "The result separates weighted model terms from context, suspicious-phrase and URL-structure indicators. Evidence can help explain signals but does not prove malicious intent."],
+  ["URL analysis", "URLs are inspected locally for structural warning signs. They are never opened, resolved, or checked with an external service. HTTPS does not prove trustworthiness; HTTP alone does not prove phishing."],
+  ["Limitations", "This isolated candidate has no independent real-world email validation, and the documented model-selection rationale remains unresolved. Do not treat the output as proof that a message is safe or malicious."],
 ];
 
 export default function HowItWorks({ meta }) {
   const [open, setOpen] = useState(false);
-  const t = meta?.thresholds;
   return (
     <section className={`panel how rise ${open ? "is-open" : ""}`} style={{ "--i": 3 }}>
       <h2 className="how-heading">
@@ -33,29 +30,27 @@ export default function HowItWorks({ meta }) {
               ))}
             </ol>
             <div className="how-side">
-              {t && (
+              {meta && (
                 <div className="how-card">
-                  <h3 className="block-title">Current thresholds</h3>
-                  <p><strong>Prediction:</strong> phishing if the score is ≥ {t.display.classification}, otherwise legitimate.</p>
-                  <p><strong>Risk level:</strong> Low below {t.display.medium}, Medium from {t.display.medium},
-                    High from {t.display.high}{t.source === "validation" ? " (risk bands chosen on validation data)" : " (default values)"}.</p>
-                  <p className="quiet">The two are separate: a message can be classified as legitimate and still be
-                    Medium risk if its score is in the Medium range or link/phrase warnings raise it.</p>
-                </div>
-              )}
-              {meta?.test_results && (
-                <div className="how-card">
-                  <h3 className="block-title">Measured results on the held-out test set</h3>
-                  <TestResults results={meta.test_results} />
+                  <h3 className="block-title">Frozen classification threshold</h3>
+                  <p>
+                    The Message Analysis Agent classifies scores ≥{" "}
+                    <strong>{Number(meta.threshold).toFixed(4)}</strong> as phishing.
+                    This threshold is fixed and is not changed by this application.
+                  </p>
+                  <p className="quiet">
+                    The model artifact was serialized with scikit-learn 1.9.0. This environment uses
+                    scikit-learn 1.9.1, so a compatibility warning may appear when it loads.
+                  </p>
                 </div>
               )}
               <div className="how-card">
                 <h3 className="block-title">Main limitations</h3>
                 <ul className="limits">
-                  <li>The model only knows patterns from its training data: public datasets of older emails and SMS messages. New scam styles may be missed.</li>
-                  <li>The legitimate emails (2002) and phishing emails (2016–2022) come from different sources and years, so test scores are likely more optimistic than real-world performance.</li>
-                  <li>Genuine messages that look like scams (for example, real bank OTP messages) can be flagged.</li>
-                  <li>Sender details, email headers and attachments are not analysed, and links are not checked online.</li>
+                  <li>Independent real-world email validation has not been completed.</li>
+                  <li>The model-selection rationale remains unresolved; benchmark metrics are not a guarantee of real-world performance.</li>
+                  <li>Legitimate messages may be flagged and phishing messages may be missed.</li>
+                  <li>Sender identity, email headers and attachments are not analysed. URLs are not opened or resolved.</li>
                 </ul>
               </div>
             </div>

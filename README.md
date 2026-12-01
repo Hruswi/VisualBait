@@ -2,10 +2,10 @@
 
 **NLP-Powered Email and SMS Phishing Detection**
 
-PhishGuard AI is a small web application that reads the text of an email or SMS message and
-estimates whether it is **phishing** or **legitimate**. It uses Natural Language Processing
-(TF-IDF) and a supervised machine learning model (Logistic Regression), and adds simple, explainable
-checks for suspicious phrases and risky-looking links.
+VisualBait / PhishGuard AI analyses email and SMS text locally and estimates whether it is
+**phishing** or **legitimate**. The browser interface uses the isolated Message Analysis Agent and
+its calibrated Linear SVM candidate. The existing production Logistic Regression endpoint remains
+available separately and is not replaced by the agent.
 
 > PhishGuard AI is an educational phishing-detection tool. Predictions are automated estimates and
 > should not be treated as proof that a message is safe or malicious.
@@ -30,7 +30,7 @@ You paste a message into the app (or let it analyse as you type). The app then s
 - a plain-language **explanation** and **recommended next steps**.
 
 Everything runs locally on your computer. No paid services, API keys or internet lookups are used,
-and links in your message are **never opened**.
+and links in your message are **never opened or resolved**.
 
 ## 2. Problem statement
 
@@ -53,8 +53,8 @@ how well a simple, transparent NLP model can flag likely phishing text.
 | Feature | How it works |
 |---|---|
 | Email and SMS analysis | One interface. Emails use an optional subject plus the body. |
-| ML classification | TF-IDF features + Logistic Regression (the main classifier). |
-| Model score | An uncalibrated classifier score from 0 to 1, not a probability or overall risk score. |
+| ML classification | The browser interface uses the isolated calibrated Linear SVM candidate; the separate production API retains TF-IDF + Logistic Regression. |
+| Agent score | Calibrated SVM score from 0 to 1, used with the frozen `0.1456` threshold; not a guaranteed probability or complete risk score. |
 | Uncertain decisions | Scores within the configured margin of the classification threshold are presented as inconclusive; the existing threshold-based label remains available for compatibility. |
 | Risk score | An additive evidence score from 0 to 100 combining model-score bands, uncertainty, contextual/social-engineering indicators, suspicious phrases and URL structure. |
 | Risk level | Low / Medium / High / Critical, based on the combined evidence score. |
@@ -106,7 +106,10 @@ Raw datasets ──> prepare_data.py ──> training_data.csv
                                           ▼
                      evaluate_model.py: metrics on train / validation / test (overall, email, SMS)
 
-User message ──> React page (web/) ──> POST /api/analyse (api.py) ──> src/analysis.py
+User message ──> React page (web/) ──> POST /api/message-agent/analyse (api.py)
+                              └─> IsolatedMessageAnalysisAgent (Linear SVM, threshold 0.1456)
+
+Production API clients ──> POST /api/analyse (api.py) ──> src/analysis.py
                               ├─ phishing_detector.py  (trained model -> prediction + score)
                               ├─ suspicious_phrases.py (phrase list -> matches + highlighting)
                               ├─ url_analyzer.py       (URL structure -> warnings)
@@ -362,16 +365,42 @@ provisioned locally.
 The ML model's predictions are tested separately from the rule-based checks, and no test assumes
 that a keyword alone makes a message phishing.
 
-## 17. Launch the application
+## 17. Launch the local Message Analysis Agent
+
+From PowerShell, in the project root, build the existing interface (Node.js 20+ is required):
 
 ```
-python -m uvicorn api:app --port 8000
+Push-Location .\web
+npm ci
+npm run build
+Pop-Location
 ```
-Then open **http://localhost:8000** in your browser. The server only listens on your own computer
-(`localhost`). Stop it with `Ctrl + C` in the terminal.
 
-If the model has not been trained yet, the page shows the exact commands to run instead of results.
-If the interface has not been built yet, the page tells you to run `npm run build` in `web/`.
+Start the backend using the existing project virtual environment:
+
+```
+.\.venv\Scripts\python.exe -m uvicorn api:app --host 127.0.0.1 --port 8000
+```
+
+Open the interface at **http://127.0.0.1:8000**. Open the API documentation at
+**http://127.0.0.1:8000/api/docs**. Choose Email or SMS, enter the optional email subject and
+message, then select **Analyse Message** (or leave live analysis enabled). Stop the backend with
+`Ctrl + C`.
+
+If port 8000 is already in use, start it with `--port 8765` instead and open
+**http://127.0.0.1:8765** (API docs: **http://127.0.0.1:8765/api/docs**).
+
+The interface calls `/api/message-agent/analyse` and requires the authorized local candidate
+artifact at `models/experiments/stage4d_20261129/linear_svm.joblib`. Its threshold remains frozen
+at `0.1456`. The existing production `/api/analyse` route is unchanged and continues to use the
+production Logistic Regression model. The candidate artifact records scikit-learn 1.9.0; this
+environment uses 1.9.1, so loading may emit an `InconsistentVersionWarning`. Do not suppress the
+warning or resave the artifact. The interface does not send message contents to external services
+or open/resolve URLs.
+
+For frontend development with Vite, keep the backend running in one terminal and run
+`npm run dev` inside `web/` in another; open **http://localhost:5173**. The existing Vite proxy
+forwards `/api` requests to the local backend.
 
 **Developing the interface** (optional, live reload): run the server above in one terminal, and in
 a second terminal run `cd web` then `npm run dev`, and open http://localhost:5173. The development
@@ -419,8 +448,9 @@ python -m uvicorn api:app --port 8000
 
 ## 18. Example inputs for demonstration
 
-These are made-up examples for demonstrating the app, not training data. Results below are what
-this model produced on 2026-10-23.
+These are made-up examples for demonstrating the app, not training data. The results below are
+historical outputs from the production Logistic Regression application on 2026-10-23; they are not
+predictions or evaluation claims for the isolated Message Analysis Agent now used by the interface.
 
 All five are built into the app: click one under **"Try an example"** and it types itself in and
 gets analysed. You can also open one directly by address, which is handy for a demo:
@@ -435,7 +465,10 @@ gets analysed. You can also open one directly by address, which is handy for a d
 | SMS | *Running 10 mins late, order me a coffee pls* | Legitimate, score 0.0898, **Low** risk |
 | SMS | *Your OTP for login is 482913. Do not share it with anyone.* | Legitimate (use caution), score 0.4253, **Medium** risk: not phishing, but in the Medium-risk range (a known weakness, see section 20) |
 
-## 19. Understanding the metrics and the risk level
+## 19. Understanding the production Logistic Regression metrics and risk level
+
+This section describes the separate production `/api/analyse` endpoint and its Logistic Regression
+model. It does not describe the isolated Message Analysis Agent used by the browser interface.
 
 - **Precision (phishing):** of the messages flagged as phishing, how many really were phishing.
 - **Recall (phishing):** of all real phishing messages, how many were caught.

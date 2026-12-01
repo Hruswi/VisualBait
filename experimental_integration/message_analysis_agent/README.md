@@ -1,8 +1,9 @@
 # Isolated Message Analysis Agent
 
-This is the experimental Stage 6 Message Analysis Agent with Stage 9 validation fixes. It remains
-separate from the production API and frontend. It does not replace the production Logistic
-Regression classifier.
+This is the experimental Stage 6 Message Analysis Agent with Stage 9 validation fixes. The existing
+local FastAPI application exposes it through separate Message Analysis Agent endpoints and the
+browser interface uses those endpoints. It does not replace the production Logistic Regression
+classifier or its existing API endpoint.
 
 ## Model and threshold
 
@@ -122,6 +123,14 @@ python -m pytest -q experimental_integration/linear_svm_candidate/tests experime
 
 The candidate artifact is required for tests that load the real model. The raw datasets are not
 needed at inference time and are not included in this directory.
+
+## Local API and interface
+
+The local FastAPI endpoints are `GET /api/message-agent/meta` and
+`POST /api/message-agent/analyse`. The analysis request accepts `channel` (`email` or `sms`),
+`message`, and optional `subject`. The response follows the agent's structured response contract;
+the API omits the local artifact filesystem path. Start Uvicorn bound to `127.0.0.1` as described
+in the root README. The production `/api/analyse` endpoint remains separate and unchanged.
 
 ## Documentation
 

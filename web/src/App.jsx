@@ -26,6 +26,7 @@ export default function App() {
 
   // The result
   const [result, setResult] = useState(null);
+  const [analysedInput, setAnalysedInput] = useState(null);
   const [resultId, setResultId] = useState(0); // changes on every new result, to replay animations
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(null);
@@ -49,6 +50,7 @@ export default function App() {
     try {
       const data = await analyseMessage(input, controller.signal);
       setResult(data);
+      setAnalysedInput(input);
       setResultId((id) => id + 1);
       setError(null);
       if (scrollToResultRef.current && window.innerWidth < 860) {
@@ -114,6 +116,7 @@ export default function App() {
     setSubject("");
     setBodies({ email: "", sms: "" });
     setResult(null);
+    setAnalysedInput(null);
     setError(null);
     setPending(false);
   }
@@ -187,6 +190,7 @@ export default function App() {
           meta={meta}
           metaError={metaError}
           result={result}
+          analysedInput={analysedInput}
           resultId={resultId}
           pending={pending}
           error={error}

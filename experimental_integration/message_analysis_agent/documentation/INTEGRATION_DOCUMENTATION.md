@@ -96,3 +96,19 @@ From the project root:
 ```powershell
 python -m pytest -q experimental_integration/linear_svm_candidate/tests experimental_integration/message_analysis_agent/tests
 ```
+
+## Local FastAPI contract
+
+The existing FastAPI application exposes the isolated agent without changing the production
+`/api/analyse` route:
+
+- `GET /api/message-agent/meta` returns the frozen threshold, input limits and demonstration examples.
+- `POST /api/message-agent/analyse` accepts JSON with `channel` (`email` or `sms`), `message`,
+  and optional `subject`; it returns the agent's classification, score, threshold, evidence,
+  warnings and explanation.
+- Invalid input returns HTTP 422. A missing or unloadable candidate returns HTTP 503; there is no
+  fallback classifier. The response omits the local model artifact path.
+
+Run Uvicorn bound to `127.0.0.1` for local-only use. Message content is processed locally and is
+not sent to an external service. URL extraction is structural only; links are not opened or
+resolved.

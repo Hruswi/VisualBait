@@ -1,17 +1,12 @@
-"""PhishGuard AI web server (FastAPI).
+"""PhishGuard AI FastAPI server for the interface and local analysis endpoints.
 
-Run from the project folder (after building the interface once, see README):
-    python -m uvicorn api:app --port 8000
-
-It serves the React interface from web/dist and two JSON endpoints:
-    GET  /api/meta     thresholds, model date, test results and example messages
-    POST /api/analyse  analyse one email or SMS
-
-The server only analyses the text it is sent. It never opens links, never
-calls external services and does not store or log message content.
+The browser interface uses /api/message-agent/* for the isolated Message Analysis Agent.
+The existing production Logistic Regression endpoint remains at /api/analyse.
+The server does not open links, call external services, or log message content.
 """
 
 import json
+import logging
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException
@@ -19,6 +14,13 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from experimental_integration.linear_svm_candidate.inference.predictor import (
+    FROZEN_THRESHOLD,
+)
+from experimental_integration.message_analysis_agent.agent import (
+    AgentInputError,
+    IsolatedMessageAnalysisAgent,
+)
 from src import config
 from src.analysis import CHANNEL_EMAIL, AnalysisResult, analyse_message
 from src.phishing_detector import ModelNotFoundError, PhishingDetector
@@ -31,6 +33,7 @@ from src.risk_assessment import (
 
 MAX_CHARS = {"email": 20000, "sms": 2000}
 MAX_SUBJECT_CHARS = 500
+logger = logging.getLogger(__name__)
 
 app = FastAPI(title="PhishGuard AI", docs_url="/api/docs", redoc_url=None,
               openapi_url="/api/openapi.json")
@@ -55,7 +58,7 @@ def get_detector() -> PhishingDetector:
         except ModelNotFoundError as error:
             raise HTTPException(status_code=503, detail={
                 "message": "The trained model was not found, so messages cannot be analysed yet.",
-                "instructions": str(error),
+                "instructions": "Check the local model configuration and ensure the authorized model files are installed.",
             }) from error
         except Exception as error:  # e.g. a model saved with a different scikit-learn version
             raise HTTPException(status_code=503, detail={
@@ -70,6 +73,38 @@ def reset_detector():
     """Forget the loaded model (used by the tests)."""
     global _detector
     _detector = None
+
+
+_message_agent: IsolatedMessageAnalysisAgent | None = None
+
+
+def get_message_agent() -> IsolatedMessageAnalysisAgent:
+    """Load the isolated candidate once; never fall back to the production classifier."""
+    global _message_agent
+    if _message_agent is None:
+        try:
+            _message_agent = IsolatedMessageAnalysisAgent()
+        except Exception as error:
+            logger.error(
+                "Could not load the isolated Message Analysis Agent (%s)",
+                type(error).__name__,
+            )
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "message": (
+                        "The Message Analysis Agent model is unavailable. "
+                        "Check that the authorized local model artifact is installed."
+                    )
+                },
+            ) from error
+    return _message_agent
+
+
+def reset_message_agent():
+    """Forget the isolated agent (used by the tests)."""
+    global _message_agent
+    _message_agent = None
 
 
 # ---------------------------------------------------------------- turning results into JSON
@@ -225,6 +260,46 @@ def analyse(request: AnalyseRequest):
     except ValueError as error:
         raise HTTPException(status_code=422, detail={"message": str(error)}) from error
     return result_json(result)
+
+
+@app.get("/api/message-agent/meta")
+def message_agent_meta():
+    return {
+        "threshold": FROZEN_THRESHOLD,
+        "limits": {
+            "email": MAX_CHARS["email"],
+            "sms": MAX_CHARS["sms"],
+            "subject": MAX_SUBJECT_CHARS,
+        },
+        "examples": config.load_json(config.EXAMPLES_PATH)["examples"],
+    }
+
+
+@app.post("/api/message-agent/analyse")
+def analyse_with_message_agent(request: AnalyseRequest):
+    agent = get_message_agent()
+    try:
+        result = agent.analyze(
+            request.message,
+            channel=request.channel,
+            subject=request.subject,
+        )
+    except AgentInputError as error:
+        raise HTTPException(status_code=422, detail={"message": str(error)}) from error
+    except Exception as error:
+        logger.error(
+            "Message Analysis Agent inference failed (%s)",
+            type(error).__name__,
+        )
+        raise HTTPException(
+            status_code=503,
+            detail={"message": "Message Analysis Agent analysis is unavailable."},
+        ) from error
+
+    model_information = dict(result["model_information"])
+    model_information.pop("artifact", None)
+    result["model_information"] = model_information
+    return result
 
 
 # ---------------------------------------------------------------- the interface

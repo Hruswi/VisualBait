@@ -4,7 +4,8 @@ async function request(path, options) {
   let response;
   try {
     response = await fetch(path, options);
-  } catch {
+  } catch (error) {
+    if (error.name === "AbortError") throw error;
     throw new Error("Can't reach the PhishGuard server. Is it running? (python -m uvicorn api:app)");
   }
   const body = await response.json().catch(() => ({}));
@@ -19,11 +20,11 @@ async function request(path, options) {
 }
 
 export function fetchMeta() {
-  return request("/api/meta");
+  return request("/api/message-agent/meta");
 }
 
 export function analyseMessage({ channel, message, subject }, signal) {
-  return request("/api/analyse", {
+  return request("/api/message-agent/analyse", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ channel, message, subject: channel === "email" ? subject : null }),
